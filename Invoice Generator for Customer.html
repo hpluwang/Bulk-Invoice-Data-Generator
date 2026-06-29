@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Haorang Energy Station · Invoice Portal</title>
+    <script src="https://cdn.tailwindcss.com">
+    </script>
+    <!-- ExcelJS + FileSaver for styled Excel exports -->
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js">
+    </script>
+    <style>
+        .banded-row:nth-child(even) {
+            background-color: #f9fafb;
+        }
+        .invoice-card {
+            transition: box-shadow 0.15s ease;
+        }
+        .invoice-card:hover {
+            box-shadow: 0 8px 25px -8px rgba(0, 0, 0, 0.10);
+        }
+        .fuel-badge {
+            background: #e0e7ff;
+            color: #3730a3;
+        }
+        .product-badge {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        .handling-badge {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .total-row-bg {
+            background: #f1f5f9;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen pb-12">
+
+    <!-- ===== HEADER ===== -->
+    <header class="bg-slate-800 text-white shadow-md py-5 px-8 mb-8">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-3">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight">Haorang Energy Station</h1>
+                <p class="text-sm text-slate-400 mt-1">Invoice Data Entry &amp; Batch Export Portal</p>
+            </div>
+            <div class="bg-slate-700 text-xs px-4 py-2 rounded-md max-w-md border border-slate-600">
+                <span class="font-semibold text-amber-400">⚡ Workflow:</span> Fill out the form below. Each submission creates one complete invoice card. Add line items as needed.
+            </div>
+        </div>
+    </header>
+
+    <!-- ===== MAIN ===== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+
+        <!-- ===== FORM ===== -->
+        <form id="invoiceForm" class="bg-white shadow-sm rounded-xl border border-gray-200 overflow-hidden">
+
+            <!-- header -->
+            <div class="p-6 bg-gray-50 border-b border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-900">New Invoice</h2>
+                <p class="text-sm text-gray-500">Enter the invoice details and line items below.</p>
+            </div>
+
+            <!-- global fields -->
+            <div class="p-6 grid grid-cols-1 md:grid-cols-5 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Date <span class="text-red-500">*</span></label>
+                    <input type="date" id="invoiceDate" required class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2" />
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Customer Name <span class="text-red-500">*</span></label>
+                    <input type="text" id="customerName" disabled required value="Reach Dredging Limited" class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Payment Mode <span class="text-red-500">*</span></label>
+                    <select id="paymentMode" required class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2">
+                        <option value="">-- Select --</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Debit Card">Debit Card</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="Credit">Credit</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Handling Charges (₹)</label>
+                    <input type="number" id="handlingCharges" step="0.01" min="0" value="0.00" class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2" />
+                </div>
+                <div class="md:col-span-5">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Reference / Comment</label>
+                    <input type="text" id="referenceComment" placeholder="Internal remarks, PO numbers, etc." class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2" />
+                </div>
+            </div>
+
+            <!-- line items -->
+            <div class="p-6 border-t border-gray-200 bg-slate-50/50 space-y-8">
+
+                <!-- Fuel -->
+                <div>
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-md font-semibold text-slate-900">Fuel Line Items</h3>
+                        <button type="button" onclick="addFuelRow()" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            + Add Fuel Row
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-gray-200 rounded-lg bg-white">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Fuel Type</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Vehicle No.</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Rate (₹/Ltr)</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Quantity (Ltrs)</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Amount (₹)</th>
+                                    <th class="px-4 py-2 text-center font-medium text-gray-600 w-16">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fuelRows" class="divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Non-Fuel -->
+                <div>
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-md font-semibold text-slate-900">Non-Fuel / Product Line Items</h3>
+                        <button type="button" onclick="addNonFuelRow()" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500">
+                            + Add Product Row
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-gray-200 rounded-lg bg-white">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Product Name</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Rate (₹)</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Quantity</th>
+                                    <th class="px-4 py-2 text-left font-medium text-gray-600">Amount (₹)</th>
+                                    <th class="px-4 py-2 text-center font-medium text-gray-600 w-16">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nonFuelRows" class="divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-2 italic">Leave empty if no products. You can add rows later.</p>
+                </div>
+
+            </div>
+
+            <!-- submit -->
+            <div class="p-4 bg-gray-100 border-t border-gray-200 flex justify-end">
+                <button type="submit" class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg text-sm shadow transition-colors">
+                    Stage &amp; Submit Invoice
+                </button>
+            </div>
+        </form>
+
+        <!-- ===== STAGED INVOICES ===== -->
+        <div class="bg-white shadow-sm rounded-xl border border-gray-200 overflow-hidden mt-8">
+            <div class="p-6 bg-gray-50 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h2 class="text-lg font-semibold text-gray-900">Staged Invoices</h2>
+                    <p class="text-sm text-gray-500">Each card represents one complete invoice. Review before export.</p>
+                </div>
+                <div class="flex gap-3 flex-wrap">
+                    <button onclick="exportToJSON()" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-medium text-xs rounded shadow transition-colors">
+                        ⬇ Export JSON
+                    </button>
+                    <button onclick="exportToExcel()" class="px-4 py-2 bg-green-700 hover:bg-green-800 text-white font-medium text-xs rounded shadow transition-colors">
+                        ⬇ Export Excel (.xlsx)
+                    </button>
+                    <button onclick="clearAllInvoices()" class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white font-medium text-xs rounded shadow transition-colors">
+                        ✕ Clear All
+                    </button>
+                </div>
+            </div>
+
+            <div id="stagedInvoicesContainer" class="p-6 bg-slate-100/50 space-y-6 max-h-[700px] overflow-y-auto">
+                <div class="p-8 text-center text-gray-400 italic bg-white rounded-lg border border-dashed border-gray-300">
+                    No invoices staged yet. Fill out the form above to begin.
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // ============================================================
+        //  DATA STORE
+        // ============================================================
+        let invoices = []; // each entry: { date, customerName, paymentMode, referenceComment, handlingCharges, fuelItems, nonFuelItems, fuelTypeTotals, totalAmount }
+
+        // ============================================================
+        //  DOM HELPERS
+        // ============================================================
+        function addFuelRow() {
+            const tbody = document.getElementById('fuelRows');
+            const id = 'fuel_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            const tr = document.createElement('tr');
+            tr.id = id;
+            tr.className = 'banded-row';
+            tr.innerHTML = `
+                <td class="px-3 py-2">
+                    <select required class="fuel-type w-full rounded border-gray-300 p-1 bg-transparent border focus:ring-1 focus:ring-indigo-500">
+                        <option value="MS">MS</option>
+                        <option value="HSD">HSD</option>
+                        <option value="BMS">BMS</option>
+                        <option value="BHSD">BHSD</option>
+                    </select>
+                </td>
+                <td class="px-3 py-2"><input type="text" required placeholder="KA01AB1234" class="fuel-vehicle w-full rounded border-gray-300 p-1 bg-transparent border uppercase text-xs" /></td>
+                <td class="px-3 py-2"><input type="number" required step="0.01" min="0" placeholder="0.00" oninput="calcFuelRow('${id}')" class="fuel-rate w-full rounded border-gray-300 p-1 bg-transparent border" /></td>
+                <td class="px-3 py-2"><input type="number" required step="0.01" min="0" placeholder="0.00" oninput="calcFuelRow('${id}')" class="fuel-qty w-full rounded border-gray-300 p-1 bg-transparent border" /></td>
+                <td class="px-3 py-2 font-medium"><input type="text" readonly value="0.00" class="fuel-amt w-full bg-gray-100 p-1 rounded text-gray-600 border border-transparent font-semibold" tabindex="-1" /></td>
+                <td class="px-3 py-2 text-center">
+                    <button type="button" onclick="removeRow('${id}')" class="text-red-600 hover:text-red-900 font-bold">✕</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+
+        function addNonFuelRow() {
+            const tbody = document.getElementById('nonFuelRows');
+            const id = 'prod_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            const tr = document.createElement('tr');
+            tr.id = id;
+            tr.className = 'banded-row';
+            tr.innerHTML = `
+                <td class="px-3 py-2">
+                    <select required class="prod-name w-full rounded border-gray-300 p-1 bg-transparent border focus:ring-1 focus:ring-emerald-500">
+                        <option value="Lubol 2T Oil 40ml">Lubol 2T Oil 40ml</option>
+                        <option value="ADON P - 5ml">ADON P - 5ml</option>
+                        <option value="ADON D - 10ml">ADON D - 10ml</option>
+                        <option value="LUBERAN40ML">LUBERAN40ML</option>
+                        <option value="Servo 2T Oil (40ml)">Servo 2T Oil (40ml)</option>
+                    </select>
+                </td>
+                <td class="px-3 py-2"><input type="number" required step="0.01" min="0" placeholder="0.00" oninput="calcProdRow('${id}')" class="prod-rate w-full rounded border-gray-300 p-1 bg-transparent border" /></td>
+                <td class="px-3 py-2"><input type="number" required step="1" min="1" placeholder="0" oninput="calcProdRow('${id}')" class="prod-qty w-full rounded border-gray-300 p-1 bg-transparent border" /></td>
+                <td class="px-3 py-2 font-medium"><input type="text" readonly value="0.00" class="prod-amt w-full bg-gray-100 p-1 rounded text-gray-600 border border-transparent font-semibold" tabindex="-1" /></td>
+                <td class="px-3 py-2 text-center">
+                    <button type="button" onclick="removeRow('${id}')" class="text-red-600 hover:text-red-900 font-bold">✕</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+
+        function removeRow(id) {
+            const row = document.getElementById(id);
+            if (row) row.remove();
+        }
+
+        function calcFuelRow(id) {
+            const row = document.getElementById(id);
+            if (!row) return;
+            const rate = parseFloat(row.querySelector('.fuel-rate').value) || 0;
+            const qty = parseFloat(row.querySelector('.fuel-qty').value) || 0;
+            row.querySelector('.fuel-amt').value = (rate * qty).toFixed(2);
+        }
+
+        function calcProdRow(id) {
+            const row = document.getElementById(id);
+            if (!row) return;
+            const rate = parseFloat(row.querySelector('.prod-rate').value) || 0;
+            const qty = parseInt(row.querySelector('.prod-qty').value) || 0;
+            row.querySelector('.prod-amt').value = (rate * qty).toFixed(2);
+        }
+
+        function formatDateString(dateStr) {
+            if (!dateStr) return '';
+            const parts = dateStr.split('-');
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        // ============================================================
+        //  FORM SUBMISSION  →  builds one invoice object
+        // ============================================================
+        document.getElementById('invoiceForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            // ---- gather fuel rows ----
+            const fuelRows = document.querySelectorAll('#fuelRows tr');
+            const fuelItems = [];
+            for (const tr of fuelRows) {
+                const type = tr.querySelector('.fuel-type')?.value || '';
+                const vehicle = tr.querySelector('.fuel-vehicle')?.value.trim().toUpperCase() || '';
+                const rate = parseFloat(tr.querySelector('.fuel-rate')?.value) || 0;
+                const qty = parseFloat(tr.querySelector('.fuel-qty')?.value) || 0;
+                const amt = parseFloat(tr.querySelector('.fuel-amt')?.value) || 0;
+                if (qty > 0 || rate > 0 || vehicle) {
+                    fuelItems.push({ fuelType: type, vehicleNo: vehicle, rate, qty, amount: amt });
+                }
+            }
+
+            // ---- gather non-fuel rows ----
+            const nonFuelRows = document.querySelectorAll('#nonFuelRows tr');
+            const nonFuelItems = [];
+            for (const tr of nonFuelRows) {
+                const name = tr.querySelector('.prod-name')?.value || '';
+                const rate = parseFloat(tr.querySelector('.prod-rate')?.value) || 0;
+                const qty = parseInt(tr.querySelector('.prod-qty')?.value) || 0;
+                const amt = parseFloat(tr.querySelector('.prod-amt')?.value) || 0;
+                if (qty > 0 || rate > 0 || name) {
+                    nonFuelItems.push({ productName: name, rate, qty, amount: amt });
+                }
+            }
+
+            // ---- require at least one line item ----
+            if (fuelItems.length === 0 && nonFuelItems.length === 0) {
+                alert('⚠️ Please add at least one Fuel or Product line item.');
+                return;
+            }
+
+            // ---- global fields ----
+            const rawDate = document.getElementById('invoiceDate').value;
+            const date = formatDateString(rawDate);
+            const customerName = document.getElementById('customerName').value.trim();
+            const paymentMode = document.getElementById('paymentMode').value;
+            const handlingCharges = parseFloat(document.getElementById('handlingCharges').value) || 0;
+            const referenceComment = document.getElementById('referenceComment').value.trim();
+
+            if (!date || !customerName || !paymentMode) {
+                alert('Please fill in Date, Customer Name, and Payment Mode.');
+                return;
+            }
+
+            // ---- compute fuel type totals ----
+            const fuelTypeTotals = {};
+            for (const item of fuelItems) {
+                const ft = item.fuelType;
+                if (!fuelTypeTotals[ft]) fuelTypeTotals[ft] = { qty: 0, amount: 0 };
+                fuelTypeTotals[ft].qty += item.qty;
+                fuelTypeTotals[ft].amount += item.amount;
+            }
+
+            // ---- compute total ----
+            const fuelTotal = fuelItems.reduce((s, i) => s + i.amount, 0);
+            const nonFuelTotal = nonFuelItems.reduce((s, i) => s + i.amount, 0);
+            const totalAmount = fuelTotal + nonFuelTotal + handlingCharges;
+
+            // ---- build invoice object ----
+            const invoice = {
+                date,
+                customerName,
+                paymentMode,
+                referenceComment,
+                handlingCharges,
+                fuelItems,
+                nonFuelItems,
+                fuelTypeTotals,
+                totalAmount
+            };
+
+            // ---- store ----
+            invoices.push(invoice);
+
+            // ---- re-render ----
+            renderInvoices();
+
+            // ---- reset form (keep date, clear others, keep one fuel row, zero non-fuel) ----
+            // document.getElementById('customerName').value = '';
+            document.getElementById('paymentMode').value = '';
+            document.getElementById('referenceComment').value = '';
+            document.getElementById('handlingCharges').value = '0.00';
+
+            // clear fuel rows, add one fresh
+            document.getElementById('fuelRows').innerHTML = '';
+            addFuelRow();
+
+            // clear non-fuel rows (no default row)
+            document.getElementById('nonFuelRows').innerHTML = '';
+
+            alert(`✅ Invoice for "${customerName}" staged successfully.`);
+        });
+
+        // ============================================================
+        //  RENDER STAGED INVOICES  (card-based)
+        // ============================================================
+        function renderInvoices() {
+            const container = document.getElementById('stagedInvoicesContainer');
+
+            if (invoices.length === 0) {
+                container.innerHTML =
+                    `<div class="p-8 text-center text-gray-400 italic bg-white rounded-lg border border-dashed border-gray-300">No invoices staged yet. Fill out the form above to begin.</div>`;
+                return;
+            }
+
+            let html = '';
+
+            invoices.forEach((inv, idx) => {
+                const cardId = 'inv_' + idx;
+
+                // ---- fuel items table ----
+                let fuelTable = '';
+                if (inv.fuelItems.length > 0) {
+                    fuelTable = `
+                        <div class="mt-3">
+                            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">⛽ Fuel</div>
+                            <table class="min-w-full text-sm border border-gray-200 rounded-lg overflow-hidden">
+                                <thead class="bg-gray-50 text-gray-500 text-[11px] uppercase font-medium">
+                                    <tr>
+                                        <th class="px-4 py-1.5 text-left">Type</th>
+                                        <th class="px-4 py-1.5 text-left">Vehicle</th>
+                                        <th class="px-4 py-1.5 text-right">Rate (₹)</th>
+                                        <th class="px-4 py-1.5 text-right">Qty (L)</th>
+                                        <th class="px-4 py-1.5 text-right">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    ${inv.fuelItems.map(f => `
+                                        <tr class="hover:bg-gray-50/60">
+                                            <td class="px-4 py-1.5"><span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium fuel-badge">${f.fuelType}</span></td>
+                                            <td class="px-4 py-1.5 font-mono text-xs text-gray-600">${f.vehicleNo || '—'}</td>
+                                            <td class="px-4 py-1.5 text-right font-mono">${f.rate.toFixed(2)}</td>
+                                            <td class="px-4 py-1.5 text-right font-mono">${f.qty.toFixed(2)}</td>
+                                            <td class="px-4 py-1.5 text-right font-mono font-medium">${f.amount.toFixed(2)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                }
+
+                // ---- non-fuel items table ----
+                let nonFuelTable = '';
+                if (inv.nonFuelItems.length > 0) {
+                    nonFuelTable = `
+                        <div class="mt-3">
+                            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">🛒 Products</div>
+                            <table class="min-w-full text-sm border border-gray-200 rounded-lg overflow-hidden">
+                                <thead class="bg-gray-50 text-gray-500 text-[11px] uppercase font-medium">
+                                    <tr>
+                                        <th class="px-4 py-1.5 text-left">Product</th>
+                                        <th class="px-4 py-1.5 text-right">Rate (₹)</th>
+                                        <th class="px-4 py-1.5 text-right">Qty</th>
+                                        <th class="px-4 py-1.5 text-right">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    ${inv.nonFuelItems.map(p => `
+                                        <tr class="hover:bg-gray-50/60">
+                                            <td class="px-4 py-1.5"><span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium product-badge">${p.productName}</span></td>
+                                            <td class="px-4 py-1.5 text-right font-mono">${p.rate.toFixed(2)}</td>
+                                            <td class="px-4 py-1.5 text-right font-mono">${p.qty}</td>
+                                            <td class="px-4 py-1.5 text-right font-mono font-medium">${p.amount.toFixed(2)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                }
+
+                // ---- handling charges row ----
+                let handlingRow = '';
+                if (inv.handlingCharges > 0) {
+                    handlingRow = `
+                        <div class="flex justify-end items-center gap-2 mt-2 text-sm border-t border-gray-100 pt-2">
+                            <span class="text-gray-500">Handling Charges</span>
+                            <span class="font-mono font-medium text-amber-700">₹${inv.handlingCharges.toFixed(2)}</span>
+                        </div>
+                    `;
+                }
+
+                // ---- fuel type totals ----
+                let fuelTotalsHtml = '';
+                const ftKeys = Object.keys(inv.fuelTypeTotals);
+                if (ftKeys.length > 0) {
+                    fuelTotalsHtml = `
+                        <div class="flex flex-wrap gap-4 mt-2 text-xs text-gray-500 border-t border-gray-100 pt-2">
+                            ${ftKeys.map(ft => `
+                                <span><span class="font-semibold text-gray-700">${ft}</span> : ${inv.fuelTypeTotals[ft].qty.toFixed(2)} L · ₹${inv.fuelTypeTotals[ft].amount.toFixed(2)}</span>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+
+                // ---- ref comment ----
+                let refHtml = '';
+                if (inv.referenceComment) {
+                    refHtml = `
+                        <div class="mt-2 text-xs text-gray-400 border-t border-gray-100 pt-2">
+                            📎 ${inv.referenceComment}
+                        </div>
+                    `;
+                }
+
+                // ---- grand total ----
+                const grandTotal = inv.totalAmount;
+
+                // ---- build card ----
+                html += `
+                    <div class="invoice-card bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden" id="${cardId}">
+                        <!-- header -->
+                        <div class="bg-slate-800 text-white px-5 py-3 flex flex-wrap justify-between items-center gap-2">
+                            <div class="flex items-center gap-3 flex-wrap">
+                                <span class="font-bold text-lg">📄 Invoice #${idx + 1}</span>
+                                <span class="px-2 py-0.5 bg-slate-600 rounded text-xs">${inv.date}</span>
+                            </div>
+                            <div class="text-sm font-medium text-slate-200 flex flex-wrap items-center gap-2">
+                                <span><span class="text-slate-400">Company:</span> ${inv.customerName}</span>
+                                <span class="text-slate-500">|</span>
+                                <span><span class="text-slate-400">Payment:</span> ${inv.paymentMode}</span>
+                            </div>
+                        </div>
+
+                        <!-- body -->
+                        <div class="p-5">
+                            ${fuelTable}
+                            ${nonFuelTable}
+                            ${handlingRow}
+                            ${fuelTotalsHtml}
+                            ${refHtml}
+
+                            <!-- grand total -->
+                            <div class="mt-4 pt-3 border-t-2 border-slate-200 flex justify-end items-center gap-4 total-row-bg -mx-5 px-5 py-2 rounded-b-lg">
+                                <span class="text-sm font-semibold text-slate-700">Invoice Total</span>
+                                <span class="text-xl font-bold text-slate-900 font-mono">₹${grandTotal.toFixed(2)}</span>
+                            </div>
+                        </div>
+
+                        <!-- delete button -->
+                        <div class="px-5 pb-3 flex justify-end">
+                            <button onclick="deleteInvoice(${idx})" class="text-xs text-red-400 hover:text-red-600 transition-colors">🗑 Remove</button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        // ============================================================
+        //  DELETE INVOICE
+        // ============================================================
+        function deleteInvoice(index) {
+            if (!confirm(`Delete invoice #${index + 1} for "${invoices[index].customerName}"?`)) return;
+            invoices.splice(index, 1);
+            renderInvoices();
+        }
+
+        // ============================================================
+        //  CLEAR ALL
+        // ============================================================
+        function clearAllInvoices() {
+            if (invoices.length === 0) return;
+            if (!confirm('Delete ALL staged invoices?')) return;
+            invoices = [];
+            renderInvoices();
+        }
+
+        // ============================================================
+        //  EXPORT  →  JSON
+        // ============================================================
+        function exportToJSON() {
+            if (invoices.length === 0) return alert('❌ No data to export.');
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(invoices, null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `invoices_export_${Date.now()}.json`);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+
+        // ============================================================
+        //  EXPORT  →  EXCEL  (styled block layout)
+        // ============================================================
+        function exportToExcel() {
+            if (invoices.length === 0) return alert('❌ No data to export.');
+
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'Haorang Energy Station';
+            workbook.created = new Date();
+            const worksheet = workbook.addWorksheet('Invoices', {
+                properties: { tabColor: { argb: 'FF2F5597' } }
+            });
+
+            let currentRow = 1;
+
+            invoices.forEach((inv, idx) => {
+                // 1. Invoice Header
+                const headerRow = worksheet.getRow(currentRow);
+                headerRow.height = 30;
+                const headerCell = headerRow.getCell(1);
+                headerCell.value = `INVOICE #${idx + 1}`;
+                worksheet.mergeCells(`A${currentRow}:E${currentRow}`);
+                headerCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+                headerCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F5597' } };
+                headerCell.alignment = { vertical: 'middle', horizontal: 'center' };
+                currentRow++;
+
+                // 2. Meta Data
+                const metaRow = worksheet.getRow(currentRow);
+                metaRow.height = 22;
+                const metaData = [
+                    `Date: ${inv.date}`,
+                    `Customer: ${inv.customerName}`,
+                    `Payment: ${inv.paymentMode}`,
+                    `Ref: ${inv.referenceComment || '-'}`
+                ];
+                metaData.forEach((text, i) => {
+                    const cell = metaRow.getCell(i + 1);
+                    cell.value = text;
+                    cell.font = { name: 'Calibri', size: 11, italic: true, color: { argb: 'FF333333' } };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'dce4f7' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'left' };
+                });
+                currentRow++;
+
+                // 3. Table Header
+                const tableHeader = ['Type', 'Item / Vehicle', 'Rate (₹)', 'Qty', 'Amount (₹)'];
+                const headerRow2 = worksheet.getRow(currentRow);
+                headerRow2.height = 24;
+                tableHeader.forEach((text, i) => {
+                    const cell = headerRow2.getCell(i + 1);
+                    cell.value = text;
+                    cell.font = { name: 'Calibri', size: 11, bold: true};
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'f7faff' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    cell.border = {
+                        top: { style: 'thin' },
+                        left: { style: 'thin' },
+                        bottom: { style: 'thin' },
+                        right: { style: 'thin' }
+                    };
+                });
+                currentRow++;
+
+                // 4. Fuel Items
+                if (inv.fuelItems.length > 0) {
+                    inv.fuelItems.forEach(f => {
+                        const row = worksheet.getRow(currentRow);
+                        row.height = 20;
+                        const cells = [
+                            `${f.fuelType}`,
+                            f.vehicleNo || '—',
+                            f.rate,
+                            f.qty,
+                            f.amount
+                        ];
+                        cells.forEach((val, i) => {
+                            const cell = row.getCell(i + 1);
+                            cell.value = val;
+                            cell.alignment = { vertical: 'middle', horizontal: i < 2 ? 'left' :
+                                'right' };
+                            cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF000000' } };
+                            cell.border = {
+                                top: { style: 'thin' },
+                                left: { style: 'thin' },
+                                bottom: { style: 'thin' },
+                                right: { style: 'thin' }
+                            };
+                            if (i > 1) cell.numFmt = '0.00';
+                        });
+                        currentRow++;
+                    });
+                }
+
+                // 5. Product Items
+                if (inv.nonFuelItems.length > 0) {
+                    inv.nonFuelItems.forEach(p => {
+                        const row = worksheet.getRow(currentRow);
+                        row.height = 20;
+                        const cells = [
+                            `🛒 ${p.productName}`,
+                            '—',
+                            p.rate,
+                            p.qty,
+                            p.amount
+                        ];
+                        cells.forEach((val, i) => {
+                            const cell = row.getCell(i + 1);
+                            cell.value = val;
+                            cell.alignment = { vertical: 'middle', horizontal: i < 2 ? 'left' :
+                                'right' };
+                            cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF000000' } };
+                            cell.border = {
+                                top: { style: 'thin' },
+                                left: { style: 'thin' },
+                                bottom: { style: 'thin' },
+                                right: { style: 'thin' }
+                            };
+                            if (i > 1) cell.numFmt = '0.00';
+                        });
+                        currentRow++;
+                    });
+                }
+
+                // 6. Handling Charges
+                if (inv.handlingCharges > 0) {
+                    const row = worksheet.getRow(currentRow);
+                    row.height = 20;
+                    const cells = ['Handling Charges', '', '', '', inv.handlingCharges];
+                    cells.forEach((val, i) => {
+                        const cell = row.getCell(i + 1);
+                        cell.value = val;
+                        cell.alignment = { vertical: 'middle', horizontal: i < 2 ? 'left' : 'right' };
+                        cell.font = { name: 'Calibri', size: 11, italic: true, color: { argb: 'FF555555' } };
+                        cell.border = {
+                            top: { style: 'thin' },
+                            left: { style: 'thin' },
+                            bottom: { style: 'thin' },
+                            right: { style: 'thin' }
+                        };
+                        if (i === 4) cell.numFmt = '0.00';
+                    });
+                    currentRow++;
+                }
+
+                // 7. Total
+                const totalRow = worksheet.getRow(currentRow);
+                totalRow.height = 26;
+                worksheet.mergeCells(`A${currentRow}:D${currentRow}`);
+                const totalLabelCell = totalRow.getCell(1);
+                totalLabelCell.value = 'TOTAL';
+                totalLabelCell.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+                totalLabelCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'f7faff' } };
+                totalLabelCell.alignment = { vertical: 'middle', horizontal: 'right' };
+                totalLabelCell.border = {
+                    top: { style: 'medium' },
+                    left: { style: 'thin' },
+                    bottom: { style: 'thin' },
+                    right: { style: 'thin' }
+                };
+
+                const totalAmountCell = totalRow.getCell(5);
+                totalAmountCell.value = inv.totalAmount;
+                totalAmountCell.font = { name: 'Calibri', size: 12, bold: true };
+                totalAmountCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'f7faff' } };
+                totalAmountCell.alignment = { vertical: 'middle', horizontal: 'right' };
+                totalAmountCell.numFmt = '0.00';
+                totalAmountCell.border = {
+                    top: { style: 'medium' },
+                    left: { style: 'thin' },
+                    bottom: { style: 'thin' },
+                    right: { style: 'thin' }
+                };
+                currentRow++;
+
+                // 8. Spacer
+                const spacerRow = worksheet.getRow(currentRow);
+                spacerRow.height = 15;
+                currentRow++;
+            });
+
+            // Set column widths
+            worksheet.getColumn(1).width = 28;
+            worksheet.getColumn(2).width = 22;
+            worksheet.getColumn(3).width = 14;
+            worksheet.getColumn(4).width = 14;
+            worksheet.getColumn(5).width = 18;
+
+            // Generate Excel file
+            workbook.xlsx.writeBuffer().then((buffer) => {
+                const blob = new Blob([buffer], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                });
+                saveAs(blob, `invoices_export_${Date.now()}.xlsx`);
+            });
+        }
+
+        // ============================================================
+        //  INIT  →  one fuel row, zero non-fuel rows
+        // ============================================================
+        window.onload = function() {
+            addFuelRow();
+            // non-fuel table starts empty
+        };
+    </script>
+
+</body>
+</html>
